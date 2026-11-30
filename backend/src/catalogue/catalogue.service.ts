@@ -64,9 +64,13 @@ export class CatalogueService {
 
     const sortBy = query.sortBy ?? 'created_at';
 
-    if (sortBy !== 'created_at' && sortBy !== 'model') {
+    if (
+      sortBy !== 'created_at' &&
+      sortBy !== 'model' &&
+      sortBy !== 'price'
+    ) {
       throw new BadRequestException(
-        'sortBy must be either created_at or model.',
+        'sortBy must be either created_at, model or price.',
       );
     }
 

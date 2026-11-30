@@ -1,4 +1,3 @@
-
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -9,7 +8,7 @@ export interface ProductListFilters {
   search?: string;
   brandId?: bigint;
   deviceType?: string;
-  sortBy: 'created_at' | 'model';
+  sortBy: 'created_at' | 'model' | 'price';
   order: 'asc' | 'desc';
 }
 
@@ -70,7 +69,7 @@ export class CatalogueRepository {
             ],
           }
         : {}),
-      ...(filters.brandId
+      ...(filters.brandId !== undefined
         ? {
             brand_id: filters.brandId,
           }
@@ -86,6 +85,101 @@ export class CatalogueRepository {
         : {}),
     };
 
+    // Price sorting uses the lowest active variant price for each product.
+    if (filters.sortBy === 'price') {
+      const conditions: Prisma.Sql[] = [Prisma.sql`p.is_active = TRUE`];
+
+      if (filters.search) {
+        conditions.push(
+          Prisma.sql`(
+          STRPOS(LOWER(p.model), LOWER(${filters.search})) > 0
+          OR EXISTS (
+            SELECT 1
+            FROM brands b
+            WHERE b.id = p.brand_id
+            AND STRPOS(LOWER(b.brand_name), LOWER(${filters.search})) > 0
+          )
+        )`,
+        );
+      }
+
+      if (filters.brandId !== undefined) {
+        conditions.push(Prisma.sql`p.brand_id = ${filters.brandId}`);
+      }
+
+      if (filters.deviceType) {
+        conditions.push(
+          Prisma.sql`EXISTS (
+          SELECT 1
+          FROM device_types dt
+          WHERE dt.id = p.device_type_id
+          AND dt.code = ${filters.deviceType}
+        )`,
+        );
+      }
+
+      const whereSql = Prisma.join(conditions, ' AND ');
+      const offset = (filters.page - 1) * filters.limit;
+
+      const [orderedIds, total] = await Promise.all([
+        filters.order === 'asc'
+          ? this.prisma.$queryRaw<Array<{ id: bigint }>>(Prisma.sql`
+            SELECT p.id
+            FROM products p
+            LEFT JOIN product_variants pv
+              ON pv.product_id = p.id
+              AND pv.is_active = TRUE
+            WHERE ${whereSql}
+            GROUP BY p.id
+            ORDER BY MIN(pv.price) ASC NULLS LAST, p.id ASC
+            LIMIT ${filters.limit}
+            OFFSET ${offset}
+          `)
+          : this.prisma.$queryRaw<Array<{ id: bigint }>>(Prisma.sql`
+            SELECT p.id
+            FROM products p
+            LEFT JOIN product_variants pv
+              ON pv.product_id = p.id
+              AND pv.is_active = TRUE
+            WHERE ${whereSql}
+            GROUP BY p.id
+            ORDER BY MIN(pv.price) DESC NULLS LAST, p.id ASC
+            LIMIT ${filters.limit}
+            OFFSET ${offset}
+          `),
+        this.prisma.products.count({ where }),
+      ]);
+
+      const products =
+        orderedIds.length === 0
+          ? []
+          : await this.prisma.products.findMany({
+              where: {
+                ...where,
+                id: {
+                  in: orderedIds.map(({ id }) => id),
+                },
+              },
+              include: this.productInclude,
+            });
+
+      const orderedProducts = orderedIds.flatMap(({ id }) => {
+        const product = products.find((item) => item.id === id);
+        return product ? [product] : [];
+      });
+
+      return {
+        data: orderedProducts,
+        meta: {
+          total,
+          page: filters.page,
+          limit: filters.limit,
+          totalPages: Math.ceil(total / filters.limit),
+        },
+      };
+    }
+
+    // Default sorting by creation date or model.
     const [products, total] = await Promise.all([
       this.prisma.products.findMany({
         where,
