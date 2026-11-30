@@ -444,9 +444,6 @@ The integration tests require the isolated PostgreSQL test database configured o
 ---
 
 
-
-**Project:** Metatronics Product Catalogue  
+**Project:** Metatronics Product Catalogue
 
 **Backend:** NestJS, Prisma and PostgreSQL
-
-
