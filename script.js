@@ -4,14 +4,12 @@ document.addEventListener("DOMContentLoaded", function () {
   var config = window.METATRONICS_CONFIG;
   var service = window.CatalogueService;
 
-  // Carts saved before the API switch used product names and text prices
-  // ("R 3778"). That format doesn't work any more, so the old cart is dropped.
   var CART_KEY = "methertechCart_v2";
   localStorage.removeItem("methertechCart");
 
   var cart = loadCart();
-  var itemsBySku = {}; // every item shown so far, so "Add to cart" can find it
-  var defaultItems = []; // what the page shows when the search box is empty
+  var itemsBySku = {};
+  var defaultItems = [];
 
   var cartSidebar = document.getElementById("cart-sidebar");
   var cartToggleBtn = document.getElementById("cart-toggle-btn");
@@ -27,14 +25,12 @@ document.addEventListener("DOMContentLoaded", function () {
   var teaserContainer = document.getElementById("teaser-grid");
   var appleContainer = document.getElementById("apple-grid");
   var samsungContainer = document.getElementById("samsung-grid");
-  var gridContainers = [teaserContainer, appleContainer, samsungContainer].filter(
-    Boolean,
-  );
+  var gridContainers = [
+    teaserContainer,
+    appleContainer,
+    samsungContainer,
+  ].filter(Boolean);
 
-  // ---------- Small helpers ----------
-
-  // Product names now come from a database, so never put them into the page
-  // as raw HTML.
   function escapeHtml(value) {
     return String(value == null ? "" : value)
       .replace(/&/g, "&amp;")
@@ -49,7 +45,10 @@ document.addEventListener("DOMContentLoaded", function () {
       var saved = JSON.parse(localStorage.getItem(CART_KEY)) || [];
       return saved.filter(function (item) {
         return (
-          item && item.sku && typeof item.price === "number" && item.quantity > 0
+          item &&
+          item.sku &&
+          typeof item.price === "number" &&
+          item.quantity > 0
         );
       });
     } catch (error) {
@@ -73,7 +72,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // ---------- Loading, empty and error messages ----------
 
-  // Shows a message in the first grid on the page and clears the others.
   function showMessage(text, withRetry) {
     gridContainers.forEach(function (container, index) {
       if (index > 0) {
@@ -115,7 +113,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
     showMessage("Loading products…", false);
 
-    // Home page only needs a few products. The products page needs them all.
     var request = teaserContainer
       ? service.getHomeItems()
       : service.getAllItems();
@@ -137,7 +134,6 @@ document.addEventListener("DOMContentLoaded", function () {
       var searchTerm = e.target.value.trim().toLowerCase();
       var thisSearch = ++latestSearch;
 
-      // Empty box: go back to what the page normally shows.
       if (!searchTerm) {
         if (defaultItems.length) {
           renderGrid(defaultItems, "No products are available yet.");
@@ -147,7 +143,6 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
 
-      // Searching needs the whole catalogue (cached after the first time).
       service
         .getAllItems()
         .then(function (allItems) {
@@ -166,7 +161,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // ---------- Rendering product cards ----------
 
-  // Reusable function to generate card HTML
   function buildCard(item) {
     var starsHtml = "★★★★½";
     var reviewCount = Math.floor(Math.random() * 2000) + 100;
@@ -205,13 +199,11 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     if (teaserContainer) {
-      // Home Page: Render the first few items
       var teaserData = data.slice(0, config.HOME_TEASER_COUNT);
       teaserContainer.innerHTML = cardsHtml(teaserData, emptyText);
     }
 
     if (appleContainer && samsungContainer) {
-      // Products Page: Split by brand
       var appleData = data.filter(function (item) {
         return item.brand.toLowerCase() === "apple";
       });
@@ -219,8 +211,6 @@ document.addEventListener("DOMContentLoaded", function () {
         return item.brand.toLowerCase() === "samsung";
       });
 
-      // If there are no results at all, show the message once (in the first
-      // grid). If only one brand has none, leave that brand's grid empty.
       appleContainer.innerHTML = data.length
         ? appleData.map(buildCard).join("")
         : cardsHtml([], emptyText);
